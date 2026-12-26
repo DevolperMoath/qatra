@@ -54,7 +54,7 @@ namespace Qatra
                     {
                         using (var a = File.OpenRead(gz)) using (var z = new GZipStream(a, CompressionMode.Decompress))
                         using (var o = File.Create(dest + ".new")) z.CopyTo(o);
-                        File.Move(dest + ".new", dest);
+                        Retry(() => File.Move(dest + ".new", dest));
                     });
                 }
                 finally { File.Delete(gz); }
@@ -69,7 +69,7 @@ namespace Qatra
                     await Task.Run(() =>
                     {
                         using (var z = ZipFile.OpenRead(zip)) z.GetEntry("deno.exe").ExtractToFile(In("deno.new"), true);
-                        File.Move(In("deno.new"), In("deno.exe"));
+                        Retry(() => File.Move(In("deno.new"), In("deno.exe")));
                     });
                 }
                 finally { File.Delete(zip); }
@@ -113,11 +113,24 @@ namespace Qatra
             var t = await Runner.Run(Path.Combine(fresh, "yt-dlp.exe"), new[] { "--ignore-config", "--version" }, new ProcessBox(), l => { });
             if (t.Item1 != 0) throw new EngineException("النسخة الجديدة ما اشتغلت، فخليت القديمة.");
             File.WriteAllText(Path.Combine(fresh, "qatra-version.txt"), tag);
-            Wipe(old);
-            if (Directory.Exists(YtDir)) Directory.Move(YtDir, old);
-            try { Directory.Move(fresh, YtDir); }
-            catch { if (Directory.Exists(old)) Directory.Move(old, YtDir); throw; }
+            await Task.Run(() =>
+            {
+                Retry(() => Wipe(old));
+                if (Directory.Exists(YtDir)) Retry(() => Directory.Move(YtDir, old));
+                try { Retry(() => Directory.Move(fresh, YtDir)); }
+                catch { if (Directory.Exists(old)) Retry(() => Directory.Move(old, YtDir)); throw; }
+            });
             try { Wipe(old); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+
+        /// Windows Security holds new files for a moment while it scans them, so moves may need a few tries.
+        static void Retry(Action a)
+        {
+            for (int n = 0; ; n++)
+            {
+                try { a(); return; }
+                catch (Exception e) when (n < 40 && (e is IOException || e is UnauthorizedAccessException)) { System.Threading.Thread.Sleep(500); }
+            }
         }
 
         static void Wipe(string d) { if (Directory.Exists(d)) Directory.Delete(d, true); }

@@ -112,24 +112,6 @@ final class ProcessBox: @unchecked Sendable {
     }
 }
 
-/// يخفف تحديثات التقدم إلى حوالي 6 في الثانية عشان الواجهة تبقى سلسة.
-final class Throttle: @unchecked Sendable {
-    private var last = Date.distantPast
-    private var part = ""
-    private let lock = NSLock()
-
-    func allow(_ e: EngineEvent) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        guard case .progress(let p, let f, _, _, _) = e else { return true }
-        let now = Date()
-        if p != part || (f ?? 0) >= 1 || now.timeIntervalSince(last) > 0.15 {
-            part = p; last = now
-            return true
-        }
-        return false
-    }
-}
-
 enum Runner {
     /// يشغل برنامج ويرجع (كود الخروج، سطور الأخطاء). كل سطر من المخرجات يروح لـ onLine.
     static func run(_ exe: URL, _ args: [String], box: ProcessBox, env: [String: String] = [:],
@@ -183,6 +165,24 @@ enum Runner {
 }
 
 #endif
+
+/// يخفف تحديثات التقدم إلى حوالي 6 في الثانية عشان الواجهة تبقى سلسة.
+final class Throttle: @unchecked Sendable {
+    private var last = Date.distantPast
+    private var part = ""
+    private let lock = NSLock()
+
+    func allow(_ e: EngineEvent) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard case .progress(let p, let f, _, _, _) = e else { return true }
+        let now = Date()
+        if p != part || (f ?? 0) >= 1 || now.timeIntervalSince(last) > 0.15 {
+            part = p; last = now
+            return true
+        }
+        return false
+    }
+}
 
 enum Fmt {
     static func size(_ b: Double) -> String {
