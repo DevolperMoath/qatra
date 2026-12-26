@@ -13,13 +13,13 @@ jobs:
         run: |
           printf '# Netscape HTTP Cookie File\n.example.com\tTRUE\t/\tTRUE\t2000000000\ta\tb\n' > cookies.txt; chmod 644 cookies.txt
           python3 ios/test/server.py & sleep 2
-          docker run -d --name q --network host --memory 512m -v "$PWD/cookies.txt:/etc/secrets/cookies.txt:ro" -e PASSWORD=test-only -e PORT=10000 -e ALLOW_PRIVATE=1 qatra
+          docker run -d --name qatra-test --network host --memory 512m -v "$PWD/cookies.txt:/etc/secrets/cookies.txt:ro" -e PASSWORD=test-only -e PORT=10000 -e ALLOW_PRIVATE=1 qatra
           curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:10000/healthz; echo
-          docker exec q sh -c 'deno --version | head -1; ffmpeg -version | head -1; python -m yt_dlp --version'
+          docker exec qatra-test sh -c 'deno --version | head -1; ffmpeg -version | head -1; python -m yt_dlp --version'
           J='Content-Type: application/json'; B=http://127.0.0.1:10000
           curl -fsS -c ck -H "$J" -d '{"password":"test-only"}' $B/login
           INFO=$(curl -fsS -b ck -H "$J" -d '{"t":"info","url":"http://127.0.0.1:8123/dash.mpd"}' $B/api); echo "$INFO"
           python3 -c 'import json,sys;print(json.dumps({"t":"start","id":"a","kind":"video","height":720,"info":json.loads(sys.argv[1])["info"]}))' "$INFO" | curl -fsS -b ck -H "$J" -d @- $B/api
           for i in $(seq 40); do curl -fsS -b ck -H "$J" -d '{"t":"jobs"}' $B/api > jobs.json; grep -q '"state": "\(done\|failed\)"' jobs.json && break; sleep 1; done
           cat jobs.json; grep -q '"state": "done"' jobs.json; curl -fsS -b ck -o v.mp4 $B/file/a; ls -l v.mp4; file v.mp4 | grep -q MP4
-          docker logs q
+          docker logs qatra-test
