@@ -6,14 +6,15 @@ permissions: { contents: read }
 concurrency: { group: "build-${{ github.ref }}", cancel-in-progress: true }
 
 jobs:
-  mac:
+  apple:
+    name: mac-and-iphone
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - run: mac/build.sh --universal
       - name: Open it and take a picture
         run: |
-          python3 ios/test/server.py & sleep 2
+          (python3 ios/test/server.py &) ; sleep 2
           mac/out/Qatra.app/Contents/MacOS/Qatra > log.txt 2>&1 &
           for i in $(seq 80); do grep -qE "QATRA test" log.txt && break; sleep 3; done
           sleep 8; screencapture -x mac.png || true; sleep 30
@@ -24,6 +25,32 @@ jobs:
         with: { name: app-mac, path: Qatra-macOS.zip, if-no-files-found: error }
       - uses: actions/upload-artifact@v4
         with: { name: shot-mac, path: mac.png, if-no-files-found: ignore }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - run: brew install xcodegen && ios/fetch.sh && cd ios && xcodegen
+      - name: Try it in the simulator
+        working-directory: ios
+        run: |
+          xcodebuild -project Qatra.xcodeproj -scheme Qatra -configuration Debug -sdk iphonesimulator -derivedDataPath build/sim -quiet build
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print(next(d['udid'] for r in json.load(sys.stdin)['devices'].values() for d in r if d['name'].startswith('iPhone')))")
+          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID"
+          xcrun simctl install "$ID" build/sim/Build/Products/Debug-iphonesimulator/Qatra.app
+          curl -fsS http://127.0.0.1:8123/dash.mpd > /dev/null || { python3 test/server.py & sleep 2; }
+          SIMCTL_CHILD_QATRA_TEST_URL="http://127.0.0.1:8123/dash.mpd https://www.youtube.com/watch?v=aqz-KE-bpKQ" xcrun simctl launch --console-pty "$ID" app.qatra.phone > log.txt 2>&1 &
+          for i in $(seq 60); do grep -qE "QATRA end" log.txt && break; sleep 3; done
+          sleep 4; xcrun simctl io "$ID" screenshot ../iphone.png || true
+          cat log.txt; grep -q "QATRA test passed" log.txt
+      - name: Build the IPA
+        working-directory: ios
+        run: |
+          xcodebuild -project Qatra.xcodeproj -scheme Qatra -configuration Release -sdk iphoneos -derivedDataPath build/dev -quiet build
+          mkdir -p build/Payload && cp -R build/dev/Build/Products/Release-iphoneos/Qatra.app build/Payload/
+          cd build && zip -qry ../../Qatra.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: { name: app-iphone, path: Qatra.ipa, if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shot-iphone, path: iphone.png, if-no-files-found: ignore }
 
   windows:
     runs-on: ubuntu-latest
@@ -65,44 +92,9 @@ jobs:
         if: always()
         with: { name: shot-windows, path: windows.png, if-no-files-found: ignore }
 
-  iphone:
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-      - name: Use the newest Xcode 26
-        run: |
-          ls -d /Applications/Xcode*.app
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"; xcodebuild -version
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.13' }
-      - run: brew install xcodegen && ios/fetch.sh && cd ios && xcodegen
-      - name: Try it in the simulator
-        working-directory: ios
-        run: |
-          xcodebuild -project Qatra.xcodeproj -scheme Qatra -configuration Debug -sdk iphonesimulator -derivedDataPath build/sim -quiet build
-          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print(next(d['udid'] for r in json.load(sys.stdin)['devices'].values() for d in r if d['name'].startswith('iPhone')))")
-          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID"
-          xcrun simctl install "$ID" build/sim/Build/Products/Debug-iphonesimulator/Qatra.app
-          python3 test/server.py & sleep 2
-          SIMCTL_CHILD_QATRA_TEST_URL="http://127.0.0.1:8123/dash.mpd https://www.youtube.com/watch?v=aqz-KE-bpKQ" xcrun simctl launch --console-pty "$ID" app.qatra.phone > log.txt 2>&1 &
-          for i in $(seq 60); do grep -qE "QATRA end" log.txt && break; sleep 3; done
-          sleep 4; xcrun simctl io "$ID" screenshot ../iphone.png || true
-          cat log.txt; grep -q "QATRA test passed" log.txt
-      - name: Build the IPA
-        working-directory: ios
-        run: |
-          xcodebuild -project Qatra.xcodeproj -scheme Qatra -configuration Release -sdk iphoneos -derivedDataPath build/dev -quiet build
-          mkdir -p build/Payload && cp -R build/dev/Build/Products/Release-iphoneos/Qatra.app build/Payload/
-          cd build && zip -qry ../../Qatra.ipa Payload
-      - uses: actions/upload-artifact@v4
-        with: { name: app-iphone, path: Qatra.ipa, if-no-files-found: error }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: shot-iphone, path: iphone.png, if-no-files-found: ignore }
-
   screenshots:
     if: always() && github.ref == 'refs/heads/main'
-    needs: [mac, windows-run, iphone]
+    needs: [apple, windows-run]
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
@@ -116,7 +108,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [mac, windows-run, iphone]
+    needs: [apple, windows-run]
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
