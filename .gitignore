@@ -1,0 +1,4 @@
+out/
+.DS_Store
+build-log.txt
+__pycache__/

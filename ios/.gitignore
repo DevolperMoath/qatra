@@ -1,0 +1,5 @@
+Python.xcframework/
+app_packages/
+Qatra.xcodeproj/
+Info.plist
+build/
