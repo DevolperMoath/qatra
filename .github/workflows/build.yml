@@ -124,5 +124,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { pattern: app-*, merge-multiple: true }
-      - run: gh release create "$GITHUB_REF_NAME" Qatra-macOS.zip Qatra.exe Qatra.ipa --repo "$GITHUB_REPOSITORY" --title "قطرة $GITHUB_REF_NAME" --notes "نسخ الماك والويندوز والآيفون والآيباد."
-        env: { GH_TOKEN: "${{ github.token }}" }
+      - name: Attach the apps to the release
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "قطرة $GITHUB_REF_NAME" --notes "نسخ الماك والويندوز والآيفون والآيباد."
+          gh release upload "$GITHUB_REF_NAME" Qatra-macOS.zip Qatra.exe Qatra.ipa --clobber
+        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
