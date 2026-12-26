@@ -110,7 +110,7 @@ form{display:flex;gap:12px}
 
 <script>
 'use strict';
-const $=i=>document.getElementById(i), host=window.chrome.webview, post=(t,o)=>host.postMessage({t,...o});
+const WEB=!!window.QATRA_WEB, $=i=>document.getElementById(i), host=window.chrome.webview, post=(t,o)=>host.postMessage({t,...o});
 const I={x:'M6 6l12 12M18 6L6 18',find:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5',paste:'M9 4h6v3H9zM9 5H6v15h12V5h-3',folder:'M3 7V6a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
  sync:'M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5',down:'M12 4v14M6 12l6 6 6-6',play:'M8 5l11 7-11 7z',show:'M3 18V6h6l2 3h10v9zM12 12v4M10 14l2 2 2-2',link:'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',
  warn:'M12 4l9 16H3zM12 10v5M12 17.5v.5',drop:'M12 3c3 5 6.5 8 6.5 12a6.5 6.5 0 0 1-13 0C5.500 11 9 8 12 3z',note:'M9 18V6l10-2v12M9 18a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0zM19 16a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0z',film:'M4 5h16v14H4zM10 9l5 3-5 3z'};
@@ -172,7 +172,8 @@ function thumb(src,ic){const t=el('div','thumb',icon(ic,24,1.6));if(src&&/^https
 let noteT;function note(s){$('note').textContent=s;clearTimeout(noteT);noteT=setTimeout(()=>$('note').textContent='',6000)}
 $('upd').append(icon('sync',17,2.2));$('clear').append(icon('x',16,2.6));$('field').prepend(icon('link',19));
 $('upd').onclick=()=>{$('upd').classList.add('spin');post('update')};
-$('folder').onclick=()=>post('folder');
+$('folder').onclick=()=>post(WEB?'logout':'folder');
+if(WEB){$('upd').hidden=true;$('folder').append(el('span','','خروج'))}
 const link=$('link');let req=null,seq=0,sel=null;
 function face(){const has=!!link.value;$('clear').hidden=!has;$('go').replaceChildren(icon(has?'find':'paste',19,2.2),has?'بحث':'لصق')}
 link.oninput=face;$('clear').onclick=()=>{reset();link.focus()};
@@ -190,12 +191,12 @@ function panel(k,d){view=k;const p=$('panel');p.querySelectorAll('[data-lens]').
  if(k==='failed'){const m=el('div','msg glass blur bad',icon('warn',20),d);m.setAttribute('role','alert');p.append(m)}
  if(k==='found')p.append(preview(d))}
 function preview(i){
- sel={kind:i.hasVideo?'video':'audio',height:i.heights.includes(1080)?1080:i.heights[0]??null};
- const row=el('div','row'),hint=el('div','warn','بعض مقاطع أعلى من 1080p ما تشتغل في مشغّل ويندوز. استخدم VLC.'),chips=[];
+ sel={kind:i.hasVideo?'video':'audio',height:i.heights.includes(WEB?720:1080)?(WEB?720:1080):i.heights[0]??null};
+ const row=el('div','row'),hint=el('div','warn',WEB?'الجودة العالية تاخذ وقت أطول على السيرفر، وممكن ما تشتغل إلا في VLC.':'بعض مقاطع أعلى من 1080p ما تشتغل في مشغّل ويندوز. استخدم VLC.'),chips=[];
  const paint=()=>{chips.forEach(([b,k,h])=>b.setAttribute('aria-pressed',sel.kind===k&&(k==='audio'||sel.height===h)));hint.hidden=!(sel.kind==='video'&&sel.height>1080)};
  const chip=(t,k,h)=>{const b=el('button','chip',t);b.onclick=()=>{sel={kind:k,height:h};paint()};chips.push([b,k,h]);row.append(b)};
  if(i.hasVideo)i.heights.length?i.heights.forEach(h=>chip(res(h),'video',h)):chip('فيديو','video',null);
- chip('MP3','audio',null);
+ chip(WEB?'صوت':'MP3','audio',null);
  const go=el('button','',icon('down',18,2.8),'حمّل');go.id='dl';go.onclick=()=>{addJob(i,sel);reset()};row.append(go);
  const c=el('div','glass',el('div','top',thumb(i.thumb,i.hasVideo?'film':'note'),el('div','',el('h2','',i.title),el('div','sub',[i.site,i.duration?time(i.duration):null].filter(Boolean).join('  ·  ')),
   i.playlistCount>1?el('div','warn','هذا رابط قائمة، وبينزل أول مقطع بس.'):null)),row,hint);
@@ -203,18 +204,18 @@ function preview(i){
 
 // ---- downloads
 const jobs=new Map();
-function addJob(i,s){
- const id=crypto.randomUUID?.()??String(Math.random()).slice(2),w=document.createElementNS(NS,'svg');w.setAttribute('class','water');w.setAttribute('aria-hidden','true');
+function addJob(i,s,old){
+ const id=old?.id??crypto.randomUUID?.()??String(Math.random()).slice(2),w=document.createElementNS(NS,'svg');w.setAttribute('class','water');w.setAttribute('aria-hidden','true');
  ['#61dbd138','#61dbd173'].forEach(f=>{const p=document.createElementNS(NS,'path');p.setAttribute('fill',f);w.append(p)});
- const j={id,i,s,w,label:s.kind==='audio'?'MP3':s.height?res(s.height):'أفضل جودة',st:el('div','s'),pc:el('div','p'),bs:el('div','row')};
+ const j={id,i,s,w,label:s.kind==='audio'?(WEB?'M4A':'MP3'):s.height?res(s.height):'أفضل جودة',st:el('div','s'),pc:el('div','p'),bs:el('div','row')};
  j.el=el('div','job glass blur',w,thumb(i.thumb,s.kind==='audio'?'note':'film'),el('div','t',el('div','n',i.title),j.st),j.pc,j.bs);
  j.el.ondblclick=()=>{if(j.state==='done')post('open',{id})};
- jobs.set(id,j);$('list').prepend(j.el);$('jobs').hidden=false;begin(j)}
-function begin(j){j.w._lv=0;post('start',{id:j.id,url:j.i.url,kind:j.s.kind,height:j.s.height});show(j,{state:'waiting'})}
+ jobs.set(id,j);$('list').prepend(j.el);$('jobs').hidden=false;if(old){j.w._lv=0;show(j,old)}else begin(j)}
+function begin(j){j.w._lv=0;post('start',{id:j.id,url:j.i.url,info:WEB?j.i:undefined,kind:j.s.kind,height:j.s.height});show(j,{state:'waiting'})}
 function show(j,m){
  if(j.state==='cancelled'&&m.state!=='waiting')return;
  const live=['waiting','running','processing'].includes(m.state),ch=j.state!==m.state;j.state=m.state;
- const d=m.state==='waiting'?'في الانتظار':m.state==='done'?'اكتمل':m.state==='processing'?(j.s.kind==='audio'?'يحوّل إلى MP3':'يدمج الصوت والصورة'):
+ const d=m.state==='waiting'?'في الانتظار':m.state==='done'?(WEB?'جاهز، اضغط السهم واحفظه':'اكتمل'):m.state==='processing'?(j.s.kind==='audio'?(WEB?'يجهّز الصوت':'يحوّل إلى MP3'):'يدمج الصوت والصورة'):
   m.done?[size(m.done),m.speed?size(m.speed)+'/ث':null,m.eta?'باقي '+time(m.eta):null].filter(Boolean).join('  ·  '):'يبدأ';
  j.st.textContent=m.state==='failed'?m.msg:m.state==='cancelled'?'ملغي':LTR(j.label)+'  ·  '+d;
  j.pc.textContent=m.state==='running'||m.state==='processing'?LTR(Math.floor((m.progress||0)*100)+'%'):'';
@@ -223,11 +224,12 @@ function show(j,m){
  if(live)pour(j.w,m.progress||0);if(m.state==='done'){pour(j.w,1);setTimeout(()=>{if(j.state==='done'){j.w.style.opacity=0;j.w._to=null}},900)}
  if(m.state==='failed'||m.state==='cancelled')j.w._to=null;
  if(ch){const id=j.id;j.bs.replaceChildren(...(live&&[btn('round','إلغاء','x',()=>{post('cancel',{id});show(j,{state:'cancelled'})})]
+  ||m.state==='done'&&WEB&&[btn('round','احفظ على جهازك','down',()=>post('open',{id})),btn('round','إزالة','x',()=>rm(j))]
   ||m.state==='done'&&[btn('round','تشغيل','play',()=>post('open',{id})),btn('round','إظهار في المجلد','show',()=>post('reveal',{id}))]
   ||[btn('round','إعادة المحاولة','sync',()=>begin(j)),btn('round','إزالة من القائمة','x',()=>rm(j))]));
   $('wipe').hidden=![...jobs.values()].some(over)}}
 const over=j=>['done','failed','cancelled'].includes(j.state);
-function rm(j){j.el.remove();jobs.delete(j.id);$('jobs').hidden=!jobs.size;if(!jobs.size&&view==='idle')panel('idle')}
+function rm(j){if(WEB)post('remove',{id:j.id});j.el.remove();jobs.delete(j.id);$('jobs').hidden=!jobs.size;if(!jobs.size&&view==='idle')panel('idle')}
 $('wipe').onclick=()=>[...jobs.values()].filter(over).forEach(rm);
 
 // ---- setup
@@ -240,9 +242,11 @@ function setup(m){const ok=m.state==='ready';$('main').hidden=!ok;$('setup').hid
 host.addEventListener('message',e=>{const m=e.data;
  if(m.t==='tools')setup(m);
  if(m.t==='folder'){$('folder').replaceChildren(icon('folder',17),el('span','',m.name));$('folder').title='مجلد الحفظ: '+m.path}
+ if(m.t==='restore'){m.jobs.forEach(o=>jobs.has(o.id)||addJob(o.i,o.s,o));if(jobs.size&&view==='idle')panel('idle')}
+ if(m.t==='gone')for(const j of jobs.values())if(j.state==='done'&&!m.ids.includes(j.id))show(j,{state:'failed',msg:'انحذف من السيرفر. حمّله مرة ثانية.'});
  if(m.t==='note'){note(m.text);if(m.done)$('upd').classList.remove('spin')}
  if(m.t==='clip')m.url?find(m.url):panel('failed','ما لقيت رابط في الحافظة. انسخ رابط المقطع وجرّب.');
  if(m.t==='info'&&m.req===req)m.info?panel('found',m.info):panel('failed',m.error);
- if(m.t==='job'&&jobs.has(m.id))show(jobs.get(m.id),m)});
+ if(m.t==='job'&&jobs.has(m.id)&&(m.state!=='waiting'||jobs.get(m.id).state!=='waiting'))show(jobs.get(m.id),m)});
 face();panel('idle');post('ready');
 </script></body></html>

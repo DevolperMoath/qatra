@@ -1,0 +1,14 @@
+# موقع قطرة الخاص على Render (المجاني)
+services:
+  - type: web
+    name: qatra
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    buildFilter: { paths: [server/**, windows/src/ui.html, render.yaml] }
+    envVars:
+      - key: PASSWORD
+        sync: false

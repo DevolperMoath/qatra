@@ -1,0 +1,28 @@
+<script>
+'use strict';
+// Stands in for the Windows app: the same page talks to the server instead
+(()=>{
+const L=[],say=m=>L.forEach(f=>f({data:m})),infos=new Map();let timer=0;
+if(!navigator.userAgentData?.brands?.some(b=>b.brand==='Chromium'))document.documentElement.classList.add('nolens');
+async function call(m,path='/api'){let r;
+ try{r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(m)})}catch{return{error:'ما قدرت أوصل للسيرفر. تأكد من النت.',offline:true}}
+ if(r.status===401){location.reload();return new Promise(()=>{})}
+ try{return await r.json()}catch{return{error:'السيرفر يصحى من النوم. انتظر دقيقة وجرّب مرة ثانية.',offline:true}}}
+async function poll(){clearTimeout(timer);const r=await call({t:'jobs'});if(!r.offline){
+  for(const j of r.jobs||[])say({t:'job',...j});
+  say({t:'gone',ids:(r.jobs||[]).map(j=>j.id)})}
+ if(r.offline||(r.jobs||[]).some(j=>['waiting','running','processing'].includes(j.state)))timer=setTimeout(poll,r.offline?4000:900)}
+const on={
+ async ready(){say({t:'tools',state:'ready',version:'',msg:'',what:'',p:0});const r=await call({t:'jobs'});say({t:'restore',jobs:r.jobs||[]});poll()},
+ async clipboard(){let s='';try{s=await navigator.clipboard.readText()}catch{document.getElementById('link').focus();return}
+  const m=s.match(/https?:\/\/\S+/i);say({t:'clip',url:m?m[0]:null})},
+ async info(m){const r=await call({t:'info',url:m.url});if(r.info)infos.set(r.info.url,r.info);say({t:'info',req:m.req,info:r.info,error:r.error})},
+ async start(m){const r=await call({t:'start',id:m.id,kind:m.kind,height:m.height,info:m.info});if(r.error)say({t:'job',id:m.id,state:'failed',msg:r.error});else poll()},
+ cancel:m=>call(m),remove:m=>call(m),
+ open(m){const a=document.createElement('a');a.href='/file/'+encodeURIComponent(m.id);a.download='';document.body.append(a);a.click();a.remove()},
+ async logout(){await call({},'/logout');location.reload()}};
+window.QATRA_WEB=true;
+Object.defineProperty(window,'chrome',{configurable:true,value:{webview:{postMessage:m=>on[m.t]?.(m),addEventListener:(t,f)=>L.push(f)}}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
+})();
+</script>
