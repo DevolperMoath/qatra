@@ -6,11 +6,12 @@ permissions: { contents: read }
 concurrency: { group: "build-${{ github.ref }}", cancel-in-progress: true }
 
 jobs:
-  apple:
-    name: mac-and-iphone
-    runs-on: macos-26
+  mac:
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
+      - name: Use the newest Xcode 26
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"; xcrun --show-sdk-version
       - run: mac/build.sh --universal
       - name: Open it and take a picture
         run: |
@@ -25,6 +26,15 @@ jobs:
         with: { name: app-mac, path: Qatra-macOS.zip, if-no-files-found: error }
       - uses: actions/upload-artifact@v4
         with: { name: shot-mac, path: mac.png, if-no-files-found: ignore }
+
+  iphone:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use the newest Xcode 26
+        run: |
+          ls -d /Applications/Xcode*.app
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"; xcodebuild -version
       - uses: actions/setup-python@v5
         with: { python-version: '3.13' }
       - run: brew install xcodegen && ios/fetch.sh && cd ios && xcodegen
@@ -94,7 +104,7 @@ jobs:
 
   screenshots:
     if: always() && github.ref == 'refs/heads/main'
-    needs: [apple, windows-run]
+    needs: [mac, windows-run, iphone]
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
@@ -108,7 +118,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [apple, windows-run]
+    needs: [mac, windows-run, iphone]
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:

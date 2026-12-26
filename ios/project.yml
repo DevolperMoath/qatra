@@ -35,6 +35,7 @@ targets:
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ARCHS: arm64
+        "ARCHS[sdk=iphonesimulator*]": "$(NATIVE_ARCH_ACTUAL)"
         CODE_SIGNING_ALLOWED: NO
     postBuildScripts:
       - name: Install Python
