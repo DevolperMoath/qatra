@@ -13,8 +13,12 @@ jobs:
       - run: mac/build.sh --universal
       - name: Open it and take a picture
         run: |
-          open mac/out/Qatra.app; sleep 12; pgrep -x Qatra
-          screencapture -x mac.png || true
+          python3 ios/test/server.py & sleep 2
+          mac/out/Qatra.app/Contents/MacOS/Qatra > log.txt 2>&1 &
+          for i in $(seq 80); do grep -qE "QATRA test" log.txt && break; sleep 3; done
+          sleep 8; screencapture -x mac.png || true; sleep 30
+          cat log.txt; pgrep -x Qatra; grep -q "QATRA test passed" log.txt
+        env: { QATRA_TEST_URL: "http://127.0.0.1:8123/dash.mpd https://www.youtube.com/watch?v=aqz-KE-bpKQ" }
       - run: ditto -c -k --keepParent mac/out/Qatra.app Qatra-macOS.zip
       - uses: actions/upload-artifact@v4
         with: { name: app-mac, path: Qatra-macOS.zip, if-no-files-found: error }
@@ -34,20 +38,29 @@ jobs:
     needs: windows
     runs-on: windows-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: app-windows }
       - name: Open it and take a picture
         shell: powershell
         run: |
+          Start-Process python -ArgumentList "ios/test/server.py" -WindowStyle Hidden
+          Start-Sleep 2
           $p = Start-Process .\Qatra.exe -PassThru
-          Start-Sleep 20
+          $log = "$env:LOCALAPPDATA\Qatra\test.txt"
+          foreach ($n in 1..80) { if ((Test-Path $log) -and (Select-String "QATRA test" $log)) { break }; Start-Sleep 3 }
+          Start-Sleep 8
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
           [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
           $i.Save("$pwd\windows.png")
           if ($p.HasExited) { throw "Qatra closed by itself: $($p.ExitCode)" }
+          Start-Sleep 30
           Stop-Process $p
+          Get-Content $log
+          if (-not (Select-String "QATRA test passed" $log)) { throw "The download test did not pass" }
+        env: { QATRA_TEST_URL: "http://127.0.0.1:8123/dash.mpd https://www.youtube.com/watch?v=aqz-KE-bpKQ" }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shot-windows, path: windows.png, if-no-files-found: ignore }
@@ -67,8 +80,8 @@ jobs:
           xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID"
           xcrun simctl install "$ID" build/sim/Build/Products/Debug-iphonesimulator/Qatra.app
           python3 test/server.py & sleep 2
-          SIMCTL_CHILD_QATRA_TEST_URL=http://127.0.0.1:8123/dash.mpd xcrun simctl launch --console-pty "$ID" app.qatra.phone > log.txt 2>&1 &
-          for i in $(seq 60); do grep -qE "QATRA test (passed|failed)" log.txt && break; sleep 3; done
+          SIMCTL_CHILD_QATRA_TEST_URL="http://127.0.0.1:8123/dash.mpd https://www.youtube.com/watch?v=aqz-KE-bpKQ" xcrun simctl launch --console-pty "$ID" app.qatra.phone > log.txt 2>&1 &
+          for i in $(seq 60); do grep -qE "QATRA end" log.txt && break; sleep 3; done
           sleep 4; xcrun simctl io "$ID" screenshot ../iphone.png || true
           cat log.txt; grep -q "QATRA test passed" log.txt
       - name: Build the IPA

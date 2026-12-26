@@ -88,7 +88,7 @@ namespace Qatra
             AutoScaleMode = AutoScaleMode.Dpi;
             BackColor = Color.FromArgb(5, 26, 41);
             StartPosition = FormStartPosition.CenterScreen;
-            using (var g = CreateGraphics())
+            using (var g = Graphics.FromHwnd(IntPtr.Zero))
             {
                 float k = g.DpiX / 96f;
                 var area = Screen.PrimaryScreen.WorkingArea;
@@ -144,7 +144,35 @@ namespace Qatra
                 try { await Handle_((Dictionary<string, object>)json.DeserializeObject(e.WebMessageAsJson)); }
                 catch (Exception ex) { Send(new { t = "note", text = "صار خطأ: " + ex.Message }); }
             };
+            var test = Environment.GetEnvironmentVariable("QATRA_TEST_URL");
+            if (test != null) web.CoreWebView2.NavigationCompleted += async (s, e) => await SelfTest(test);
             web.CoreWebView2.NavigateToString(Encoding.UTF8.GetString(Program.Resource("ui.html")));
+        }
+
+        /// Automated check used by the build: installs the tools, then downloads a sample.
+        async Task SelfTest(string urls)
+        {
+            var log = Path.Combine(Program.Root, "test.txt");
+            Action<string> say = l => File.AppendAllText(log, l + "\r\n");
+            try
+            {
+                await tools.Install((w, p) => SendTools("installing", w, p));
+                SendTools("ready"); say("QATRA engine " + tools.Version);
+                foreach (var u in urls.Split(' '))
+                {
+                    var i = await YtDlp.Info(u, tools.Paths, new ProcessBox());
+                    say("QATRA info " + i.title + " [" + string.Join(",", i.heights) + "]");
+                    if (!u.StartsWith("http://127.")) continue;
+                    foreach (var audio in new[] { false, true })
+                    {
+                        var f = await YtDlp.Download(u, audio, 1080, Program.Root, tools.Paths, new ProcessBox(), e => { });
+                        say("QATRA file " + Path.GetFileName(f) + " " + new FileInfo(f).Length);
+                    }
+                    say("QATRA test passed");
+                    await web.CoreWebView2.ExecuteScriptAsync("find(" + json.Serialize(u) + ")");
+                }
+            }
+            catch (Exception ex) { say("QATRA test stopped " + ex.Message); }
         }
 
         void Send(object o)

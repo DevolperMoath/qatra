@@ -23,7 +23,17 @@ struct QatraPhoneApp: App {
         }
     }
 
-    private func selfTest(_ url: String) async {
+    private func selfTest(_ urls: String) async {
+        let all = urls.components(separatedBy: " ")
+        await sample(all[0])
+        for u in all.dropFirst() {
+            do { let i = try await PhoneDownloader.info(u); print("QATRA info", i.title, i.heights) }
+            catch { print("QATRA site failed", PhoneStore.text(error)) }
+        }
+        print("QATRA end")
+    }
+
+    private func sample(_ url: String) async {
         do {
             let i = try await PhoneDownloader.info(url)
             print("QATRA info", i.title, i.heights)

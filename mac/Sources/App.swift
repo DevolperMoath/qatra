@@ -14,6 +14,29 @@ struct QatraApp: App {
     @StateObject private var store = Store()
     @StateObject private var tools = Toolbox()
 
+    /// اختبار آلي للبناء: يجهّز الأدوات ويحمّل مقطع تجريبي.
+    @MainActor private func selfTest(_ urls: String) async {
+        func say(_ s: String) { print(s); fflush(stdout) }
+        do {
+            await tools.install()
+            guard tools.state == .ready else { say("QATRA test stopped \(tools.state)"); return }
+            say("QATRA engine " + tools.version)
+            for u in urls.components(separatedBy: " ") {
+                let i = try await YTDLP.info(u, paths: tools.paths, box: ProcessBox())
+                say("QATRA info \(i.title) \(i.heights)")
+                guard u.hasPrefix("http://127.") else { continue }
+                for k in [MediaKind.video, .audio] {
+                    let f = try await YTDLP.download(url: u, kind: k, height: 1080, folder: FileManager.default.temporaryDirectory,
+                                                     paths: tools.paths, box: ProcessBox()) { _ in }
+                    say("QATRA file " + f.lastPathComponent)
+                }
+                say("QATRA test passed")
+                store.link = u
+                store.find(tools.paths)
+            }
+        } catch { say("QATRA test stopped \(error.localizedDescription)") }
+    }
+
     var body: some Scene {
         Window("قطرة", id: "main") {
             RootView()
@@ -25,6 +48,7 @@ struct QatraApp: App {
                 .frame(minWidth: 640, minHeight: 560)
                 .onAppear {
                     tools.check()
+                    if let u = ProcessInfo.processInfo.environment["QATRA_TEST_URL"] { Task { await selfTest(u) } }
                     delegate.onQuit = { MainActor.assumeIsolated { store.stopAll() } }
                 }
         }

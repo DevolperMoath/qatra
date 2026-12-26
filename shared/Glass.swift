@@ -18,7 +18,8 @@ extension View {
     func liquid<S: Shape>(_ shape: S, tint: Color? = nil, interactive: Bool = false) -> some View {
         #if compiler(>=6.2)
         if #available(macOS 26.0, iOS 26.0, *) {
-            self.glassEffect(Glass.regular.tint(tint).interactive(interactive), in: shape)
+            // الزجاج الصافي: يخلي البحر والألوان تبان من وراه
+            self.glassEffect(Glass.clear.tint(tint ?? .white.opacity(0.08)).interactive(interactive), in: shape)
         } else {
             self.oldGlass(shape, tint: tint)
         }
