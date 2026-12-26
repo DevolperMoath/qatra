@@ -15,7 +15,8 @@ jobs:
       - run: mac/build.sh --universal
       - name: Open it and take a picture
         run: |
-          (python3 ios/test/server.py &) ; sleep 2
+          (python3 ios/test/server.py &)
+          curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8123/dash.mpd > /dev/null
           mac/out/Qatra.app/Contents/MacOS/Qatra > log.txt 2>&1 &
           for i in $(seq 80); do grep -qE "QATRA test" log.txt && break; sleep 3; done
           sleep 8; screencapture -x mac.png || true; sleep 30
