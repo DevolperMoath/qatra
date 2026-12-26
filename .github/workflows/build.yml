@@ -66,9 +66,13 @@ jobs:
         with: { name: shot-windows, path: windows.png, if-no-files-found: ignore }
 
   iphone:
-    runs-on: macos-26
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: Use the newest Xcode 26
+        run: |
+          ls -d /Applications/Xcode*.app
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"; xcodebuild -version
       - uses: actions/setup-python@v5
         with: { python-version: '3.13' }
       - run: brew install xcodegen && ios/fetch.sh && cd ios && xcodegen
